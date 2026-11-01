@@ -22,6 +22,23 @@ import { ConfirmSheet } from '../components/ConfirmSheet'
 import type { Route } from '../App'
 import { ago } from './Sync'
 
+/** Вид главного экрана на этом телефоне (не синхронизируется) */
+const UI_KEY = 'family-cfo:ui:v1'
+function loadUi(): { paymentsOpen?: boolean } {
+  try {
+    return JSON.parse(localStorage.getItem(UI_KEY) ?? '{}') as { paymentsOpen?: boolean }
+  } catch {
+    return {}
+  }
+}
+function saveUi(v: { paymentsOpen?: boolean }) {
+  try {
+    localStorage.setItem(UI_KEY, JSON.stringify(v))
+  } catch {
+    // хранилище недоступно — просто не запоминаем
+  }
+}
+
 /** Главный экран — минимум: общий бюджет, двое, запланированное, обязательное, один совет, последние операции */
 export function Home({ go }: { go: (r: Route) => void }) {
   const data = useData()
@@ -79,13 +96,23 @@ export function Home({ go }: { go: (r: Route) => void }) {
   }
 
   const [confirming, setConfirming] = useState<MandatoryItem | null>(null)
+  /** блок «Платежи до зарплаты» можно свернуть; запоминается на этом телефоне */
+  const [paymentsOpen, setPaymentsOpen] = useState(() => loadUi().paymentsOpen !== false)
+  function togglePayments() {
+    const next = !paymentsOpen
+    setPaymentsOpen(next)
+    saveUi({ ...loadUi(), paymentsOpen: next })
+  }
   const me = data.settings.me
   /** в упрощённом режиме можно подтверждать только свои платежи */
   const canConfirm = (m: MandatoryItem) => !limited || m.owner === me
 
   function confirmMandatory(m: MandatoryItem, amount: number) {
     const o = due.find((d) => `${d.recurring.id}|${d.date}` === m.key)
+    const r = m.state === 'upcoming' && m.recurringId ? data.recurring.find((x) => x.id === m.recurringId) : undefined
     if (o) confirmOccurrence(o, amount)
+    // списалось раньше срока: операция записывается сегодняшним днём, а ожидаемая дата закрывается
+    else if (r) confirmOccurrence({ recurring: r, date: m.date, state: 'due' }, amount, today)
     else confirmPending(m.key, amount)
     toast(`«${m.label}» — ${m.income ? 'получено' : 'оплачено'} ${eur(amount, { cents: true })}`)
   }
@@ -228,11 +255,11 @@ export function Home({ go }: { go: (r: Route) => void }) {
       {/* Обязательные платежи */}
       {mandatory.length > 0 && (
         <div className="card">
-          <div className="card-head">
-            <span className="card-title">Платежи до зарплаты</span>
+          <button className="card-head" style={{ width: '100%', background: 'none', border: 0, padding: 0, color: 'inherit', textAlign: 'left', marginBottom: paymentsOpen ? undefined : 0 }} onClick={togglePayments} aria-expanded={paymentsOpen}>
+            <span className="card-title">{paymentsOpen ? '▾' : '▸'} Платежи до зарплаты</span>
             <span className="small muted num" style={{ whiteSpace: 'nowrap' }}>{unpaid.length ? `ещё ${eur(unpaidSum)}` : 'всё оплачено'}</span>
-          </div>
-          {groups.map((g) => {
+          </button>
+          {paymentsOpen && groups.map((g) => {
             const open = g.items.filter((x) => x.state !== 'paid')
             const paid = g.items.filter((x) => x.state === 'paid')
             const color = g.member && !g.member.isFamily ? g.member.color : 'var(--text-2)'
@@ -251,8 +278,8 @@ export function Home({ go }: { go: (r: Route) => void }) {
                       </span>
                     </span>
                     <span className={`num ${m.income ? 'good' : ''}`}>{m.income ? '+' : ''}{eur(m.amount, { cents: m.amount % 100 !== 0 })}</span>
-                    {(m.state === 'due' || m.state === 'pending') && canConfirm(m) && (
-                      <button className="btn small primary" aria-label={m.income ? 'Подтвердить поступление' : 'Подтвердить списание'} onClick={() => setConfirming(m)}>✓</button>
+                    {canConfirm(m) && (
+                      <button className={`btn small ${m.state === 'upcoming' ? '' : 'primary'}`} aria-label={m.income ? 'Подтвердить поступление' : 'Подтвердить списание'} onClick={() => setConfirming(m)}>✓</button>
                     )}
                   </div>
                 ))}
@@ -264,18 +291,18 @@ export function Home({ go }: { go: (r: Route) => void }) {
               </div>
             )
           })}
-          {afterPayday.length > 0 && (
+          {paymentsOpen && afterPayday.length > 0 && (
             <div className="tiny muted" style={{ marginTop: 6 }}>
               Из новой зарплаты в первую неделю: {[...afterPayday].sort((x, y) => y.amount - x.amount).slice(0, 3).map((o) => `${o.label} ${eur(o.amount)}`).join(', ')}
               {afterPayday.length > 3 && ` и ещё ${afterPayday.length - 3}`} — всего {eur(afterPayday.reduce((s, o) => s + o.amount, 0))}
             </div>
           )}
-          <div className="row" style={{ marginTop: 6 }}>
+          {paymentsOpen && <div className="row" style={{ marginTop: 6 }}>
             <button className="linklike small" onClick={() => go('tx')}>все платежи ›</button>
             {!limited && pastDue.length + pastTransfers.length > 1 && (
               <button className="btn small" onClick={confirmAll}>✓ Отметить всё прошедшее</button>
             )}
-          </div>
+          </div>}
         </div>
       )}
 
