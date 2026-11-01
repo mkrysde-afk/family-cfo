@@ -38,7 +38,13 @@ export function TransactionSheet({ onClose, edit, initialType = 'expense', plan:
   const [scope, setScope] = useState<Scope>(edit?.scope ?? 'family')
   const [scopeTouched, setScopeTouched] = useState(!!edit)
   const defaultAccount = (o: string) => accounts.find((a) => a.owner === o && a.kind === 'bank')?.id ?? accounts[0]?.id
-  const [accountId, setAccountId] = useState(edit?.accountId ?? defaultAccount(owner))
+  /** счета того, кто платит: его карта и его наличные (чужие не показываем); если своих нет — общие */
+  const accountsOf = (o: string) => {
+    const own = accounts.filter((a) => a.owner === o && a.kind !== 'savings')
+    return own.length ? own : accounts.filter((a) => data.members.find((m) => m.id === a.owner)?.isFamily)
+  }
+  // для новой операции счёт не выбран заранее — человек сам нажимает «карта» или «наличные»
+  const [accountId, setAccountId] = useState<string | undefined>(edit?.accountId)
   const [fromId, setFromId] = useState(edit?.fromAccountId ?? defaultAccount(data.settings.me ?? people[0]?.id ?? 'family'))
   const [toId, setToId] = useState(edit?.toAccountId ?? accounts.find((a) => a.kind === 'cash')?.id ?? accounts[1]?.id)
   const [date, setDate] = useState(edit?.date ?? today)
@@ -76,6 +82,7 @@ export function TransactionSheet({ onClose, edit, initialType = 'expense', plan:
     if (!amount) return setError('Введите сумму больше нуля')
     if (type === 'transfer' && fromId === toId) return setError('Счета «откуда» и «куда» должны отличаться')
     if (type !== 'transfer' && !effectiveCategory) return setError('Выберите категорию')
+    if (type !== 'transfer' && !accountId) return setError(type === 'income' ? 'Выберите, куда пришли деньги: карта или наличные' : 'Выберите, чем платили: карта или наличные')
 
     if (repeat && type !== 'transfer' && !edit) {
       saveRecurring({
@@ -157,14 +164,17 @@ export function TransactionSheet({ onClose, edit, initialType = 'expense', plan:
               <label htmlFor="date">Дата</label>
               <input id="date" type="date" value={date} onChange={(e) => setDate(e.target.value || today)} />
             </div>
-            <div className="field">
-              <label htmlFor="acc">{type === 'income' ? 'Куда' : 'Откуда'}</label>
-              <select id="acc" value={accountId} onChange={(e) => setAccountId(e.target.value)}>
-                {accounts.map((a) => (
-                  <option key={a.id} value={a.id}>{a.name}</option>
-                ))}
-              </select>
-            </div>
+          </div>
+
+          <div className="small muted" style={{ margin: '0 4px 6px', color: accountId ? undefined : 'var(--warn)' }}>
+            {type === 'income' ? 'Куда пришли деньги' : 'Чем платили'}{accountId ? '' : ' — выберите'}
+          </div>
+          <div className="chips" style={{ marginBottom: 12 }}>
+            {[...accountsOf(owner), ...accounts.filter((a) => a.id === edit?.accountId && !accountsOf(owner).some((x) => x.id === a.id))].map((a) => (
+              <button key={a.id} className={`chip ${accountId === a.id ? 'on' : ''}`} style={accountId === a.id ? { background: 'var(--accent)' } : undefined} onClick={() => setAccountId(a.id)}>
+                {a.kind === 'cash' ? '💶' : '💳'} {a.name}
+              </button>
+            ))}
           </div>
 
           <div className="row small muted" style={{ margin: '0 4px 6px' }}>
@@ -194,7 +204,7 @@ export function TransactionSheet({ onClose, edit, initialType = 'expense', plan:
               <div className="segmented">
                 {people.map((m) => (
                   <button key={m.id} className={owner === m.id ? 'on' : ''} style={owner === m.id ? { color: m.color, fontWeight: 600 } : undefined}
-                    onClick={() => { setOwner(m.id); if (!edit) setAccountId(defaultAccount(m.id)) }}>
+                    onClick={() => { setOwner(m.id); if (!edit) setAccountId(undefined) }}>
                     {m.name}
                   </button>
                 ))}
