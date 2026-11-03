@@ -43,17 +43,6 @@ describe('Главный экран: люди, обязательные и за�
     expect(monthMandatory(d, D).find((i) => i.label === 'Спортзал')!.state).toBe('paid')
   })
 
-  it('ожидаемое до зарплаты поступление видно в списке, но в бюджет не входит, пока не пришло', () => {
-    const d = family()
-    d.recurring.push({ id: 'sal', name: 'Зарплата', type: 'income', amount: 200000, categoryId: 'salary', accountId: 'a-bank', owner: 'a', scope: 'family', frequency: 'monthly', startDate: '2026-10-27', active: true, confidence: 'high' })
-    d.recurring.push({ id: 'kg', name: 'Пособие', type: 'income', amount: 25900, categoryId: 'salary', accountId: 'a-bank', owner: 'a', scope: 'family', frequency: 'monthly', startDate: '2026-10-20', active: true, confidence: 'high' })
-    const before = availableToSpend({ ...d, recurring: d.recurring.filter((r) => r.id !== 'kg') }, D).available
-    const item = monthMandatory(d, D).find((i) => i.label === 'Пособие')!
-    expect(item.state).toBe('upcoming')
-    expect(item.income).toBe(true)
-    expect(availableToSpend(d, D).available).toBe(before)
-  })
-
   it('запланированная трата уменьшает бюджет сразу, а после галочки не вычитается второй раз', () => {
     const d = family()
     const before = availableToSpend(d, D).available

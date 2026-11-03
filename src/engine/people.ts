@@ -68,7 +68,7 @@ export interface MandatoryItem {
   date: ISODate
   amount: Cents
   state: MandatoryState
-  /** поступление (зарплата, Kindergeld): ждёт подтверждения или ожидается до зарплаты */
+  /** поступление (зарплата, Kindergeld), ждущее подтверждения */
   income?: boolean
   /** чей платёж: владелец регулярной операции или счёта */
   owner: string
@@ -78,7 +78,7 @@ export interface MandatoryItem {
 
 /**
  * Обязательные платежи текущего зарплатного периода (оплачено / ждёт подтверждения / впереди)
- * плюс неподтверждённые платежи прошлых периодов и поступления: ждущие подтверждения и ожидаемые до зарплаты.
+ * плюс неподтверждённые платежи прошлых периодов и поступления, ждущие подтверждения.
  */
 export function monthMandatory(data: AppData, todayISO: ISODate): MandatoryItem[] {
   const cycle = payCycle(data, todayISO)
@@ -92,7 +92,7 @@ export function monthMandatory(data: AppData, todayISO: ISODate): MandatoryItem[
     if (o.state === 'skipped' || o.recurring.type === 'transfer') continue
     const thisMonth = o.date >= cycle.start
     if (o.recurring.type === 'income') {
-      if (o.state === 'due' || (o.state === 'upcoming' && thisMonth)) items.push({ key: `${o.recurring.id}|${o.date}`, label: o.recurring.name, date: o.date, amount: o.recurring.amount, state: o.state, income: true, recurringId: o.recurring.id, owner: ownerOf(o.recurring.owner, o.recurring.accountId) })
+      if (o.state === 'due') items.push({ key: `${o.recurring.id}|${o.date}`, label: o.recurring.name, date: o.date, amount: o.recurring.amount, state: 'due', income: true, recurringId: o.recurring.id, owner: ownerOf(o.recurring.owner, o.recurring.accountId) })
       continue
     }
     if (!thisMonth && o.state !== 'due') continue

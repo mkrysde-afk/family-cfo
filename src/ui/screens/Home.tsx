@@ -300,7 +300,7 @@ export function Home({ go }: { go: (r: Route) => void }) {
                     <span className="grow" style={{ minWidth: 0 }}>
                       <span className="ellipsis" style={{ display: 'block' }}>{m.label}</span>
                       <span className="tiny" style={{ color: m.state === 'upcoming' ? 'var(--text-2)' : m.income ? 'var(--good)' : 'var(--warn)' }}>
-                        {formatDate(m.date)} · {m.state === 'upcoming' ? (m.income ? 'придёт' : 'впереди') : m.income ? 'пришло?' : m.state === 'pending' ? 'ждёт списания' : 'списалось?'}
+                        {formatDate(m.date)} · {m.state === 'upcoming' ? 'впереди' : m.income ? 'пришло?' : m.state === 'pending' ? 'ждёт списания' : 'списалось?'}
                       </span>
                     </span>
                     <span className={`num ${m.income ? 'good' : ''}`}>{m.income ? '+' : ''}{eur(m.amount, { cents: m.amount % 100 !== 0 })}</span>
