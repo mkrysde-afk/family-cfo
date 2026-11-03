@@ -55,6 +55,8 @@ interface Store {
   saveGoal: (g: Goal) => void
   deleteGoal: (id: string) => void
   contributeGoal: (id: string, amount: Cents) => void
+  /** Отложить на редкий платёж: цель создаётся сама, id постоянный — с двух телефонов цель одна */
+  setAsideForPayment: (r: Recurring, amount: Cents) => void
   saveAccount: (a: Account) => void
   /** удалить источник денег совсем (история операций остаётся) */
   deleteAccount: (id: string) => void
@@ -308,6 +310,13 @@ export function StoreProvider({ children }: { children: ReactNode }) {
           ...d,
           goals: d.goals.map((g) => (g.id === id ? stamp({ ...g, current: Math.max(g.current + amount, 0), contributions: [...(g.contributions ?? []), { id: newId('c'), date: today, amount }] }) : g)),
         })),
+      setAsideForPayment: (r, amount) =>
+        update((d) => {
+          const id = `goal-pay-${r.id}`
+          const g = d.goals.find((x) => x.id === id) ?? { id, name: r.name, target: r.amount, current: 0, reserve: true, recurringId: r.id }
+          const next = stamp({ ...g, target: r.amount, current: Math.max(g.current + amount, 0), contributions: [...(g.contributions ?? []), { id: newId('c'), date: today, amount }] })
+          return { ...d, goals: [...d.goals.filter((x) => x.id !== id), next] }
+        }),
       saveAccount: (a) => update((d) => ({ ...d, accounts: upsert(d.accounts, a) })),
       deleteAccount: (id) => update((d) => ({ ...d, accounts: d.accounts.filter((a) => a.id !== id), deleted: tombstone(d, id) })),
       // Остаток «сейчас»: якорь ставится на конец вчерашнего дня с учётом сегодняшних операций,

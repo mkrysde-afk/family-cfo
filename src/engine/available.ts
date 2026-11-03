@@ -1,3 +1,4 @@
+import { reservedForPayment } from './goals'
 import { spendableMoney, totalMoney, savingsMoney } from './balances'
 import { addDays, addMonths, dateInMonth, monthKey } from './dates'
 import { monthlyEquivalent } from './recurring'
@@ -78,7 +79,7 @@ export function reservedAmount(data: AppData, horizon?: ISODate): Cents {
   return data.goals
     .filter((g) => g.reserve)
     .filter((g) => !(horizon && g.debtId && data.transactions.some((t) => t.debtId === g.debtId && t.status !== 'posted' && t.date <= horizon)))
-    .reduce((s, g) => s + Math.min(Math.max(g.current, 0), g.target), 0)
+    .reduce((s, g) => s + (g.recurringId ? reservedForPayment(data, g, horizon) : Math.min(Math.max(g.current, 0), g.target)), 0)
 }
 
 export interface PayCycle {

@@ -2,6 +2,9 @@ import { useMemo, useState } from 'react'
 import {
   allowances,
   contributedInMonth,
+  freeBudget,
+  goalProgress,
+  rarePayments,
   parseAmount,
   availableToSpend,
   dataMonths,
@@ -32,21 +35,28 @@ export function MonthOverview({ go }: { go: (r: Route) => void }) {
 
   const av = useMemo(() => availableToSpend(data, today), [data, today])
   const plan = useMemo(() => allowances(data, today), [data, today])
-  const { contributeGoal, limited } = useStore()
+  const { contributeGoal, setAsideForPayment, limited } = useStore()
   const toast = useToast()
   const curMonth = monthKey(today)
-  const debtGoal = data.goals.find((g) => g.debtId)
   const cushionGoal = data.goals.find((g) => g.emergency)
-  const savingsRows = [
-    { id: 'cushion', label: 'В подушку', goal: cushionGoal, target: plan.plan.cushionTotal, done: cushionGoal ? contributedInMonth(cushionGoal, curMonth) : 0 },
-    ...(debtGoal ? [{ id: 'debt', label: debtGoal.name, goal: debtGoal, target: plan.plan.goals, done: contributedInMonth(debtGoal, curMonth) }] : []),
+  const rare = useMemo(() => rarePayments(data, today, av.horizon), [data, today, av.horizon])
+  const free = useMemo(() => freeBudget(data, today).free, [data, today])
+  const savingsRows: { id: string; label: string; sub?: string; target: number; done: number; add: (v: number) => void; undo?: number }[] = [
+    // Каждая цель своей строкой: взнос пересчитывается на оставшиеся месяцы
+    ...data.goals.filter((g) => g.targetDate && !g.emergency && !g.recurringId).map((g) => {
+      const p = goalProgress(g, today)
+      return { id: g.id, label: g.name, sub: `к ${formatDate(g.targetDate!)} ${g.targetDate!.slice(0, 4)} · отложено ${eur(g.current)} из ${eur(g.target)}`, target: p.monthlyRequired ?? 0, done: contributedInMonth(g, curMonth), add: (v: number) => contributeGoal(g.id, v) }
+    }),
+    ...rare.map((p) => ({ id: p.recurring.id, label: p.recurring.name, sub: `к ${formatDate(p.date)} ${p.date.slice(0, 4)} · отложено ${eur(p.saved)} из ${eur(p.recurring.amount)}`, target: p.monthly, done: p.done, add: (v: number) => setAsideForPayment(p.recurring, v), undo: p.saved })),
+    { id: 'cushion', label: 'В подушку', target: plan.plan.cushionTotal, done: cushionGoal ? contributedInMonth(cushionGoal, curMonth) : 0, add: (v: number) => cushionGoal && contributeGoal(cushionGoal.id, v) },
   ].filter((r) => r.target > 0)
-  function setAside(id: string, amount: number, label: string) {
+  const savingsLeft = savingsRows.filter((r) => r.id !== 'cushion').reduce((s, r) => s + Math.max(r.target - r.done, 0), 0)
+  function setAside(add: (v: number) => void, amount: number, label: string) {
     const input = prompt(`Сколько отложить («${label}»), €?`, (amount / 100).toFixed(2).replace('.', ','))
     if (input === null) return
     const v = parseAmount(input)
     if (!v) return toast('Неверная сумма')
-    contributeGoal(id, v)
+    add(v)
     toast(`Отложено ${eur(v)} — вычтено из «Можно потратить»`)
   }
   const eom = useMemo(() => forecastEndOfMonth(data, today), [data, today])
@@ -127,13 +137,22 @@ export function MonthOverview({ go }: { go: (r: Route) => void }) {
               <span className="num">{eur(g.done)} из <b>{eur(g.target)}</b></span>
             </div>
             <Bar value={g.done} max={Math.max(g.target, 1)} color="var(--good)" />
-            {!limited && g.goal && g.done < g.target && (
-              <button className="linklike tiny" style={{ marginTop: 4 }} onClick={() => setAside(g.goal!.id, g.target - g.done, g.label)}>
+            {g.sub && <div className="tiny faint" style={{ marginTop: 2 }}>{g.sub}</div>}
+            {!limited && g.done < g.target && (
+              <button className="linklike tiny" style={{ marginTop: 4 }} onClick={() => setAside(g.add, g.target - g.done, g.label)}>
                 Отложить {eur(g.target - g.done)} ›
               </button>
             )}
+            {!limited && !!g.undo && (
+              <button className="linklike tiny" style={{ marginTop: 4, marginLeft: 12 }} onClick={() => { g.add(-g.undo!); toast('Отложенное возвращено') }}>Вернуть {eur(g.undo)}</button>
+            )}
           </div>
         ))}
+        {savingsLeft > 0 && (
+          <p className={`small ${savingsLeft > free ? 'bad' : 'muted'}`} style={{ margin: '0 0 8px' }}>
+            Осталось отложить в этом месяце {eur(savingsLeft)}, свободно сейчас {eur(Math.max(free, 0))}.
+          </p>
+        )}
         {plan.plan.shortfall > 0 && <p className="small bad" style={{ margin: '0 0 8px' }}>План не сходится на {eur(plan.plan.shortfall)}: уменьшите конверты в «Бюджете».</p>}
 
         <div className="small muted" style={{ margin: '8px 0 6px' }}>

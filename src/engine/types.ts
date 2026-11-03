@@ -145,6 +145,8 @@ export interface Goal {
   emergency?: boolean
   /** Цель копит на платёж по долгу: в месяц платежа резерв не вычитается повторно */
   debtId?: string
+  /** Цель копит на редкий регулярный платёж (страховка): после оплаты начинается заново */
+  recurringId?: string
   /** История пополнений (для «отложено в этом месяце») */
   contributions?: { id?: string; date: ISODate; amount: Cents }[]
   note?: string

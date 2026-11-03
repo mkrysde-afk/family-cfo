@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import { freeBudget } from './envelopes'
 import { peopleBudget } from './people'
+import { rarePayments } from './goals'
+import { reservedAmount } from './available'
 import { emptyData, tx } from './testData'
 
 const D = '2026-01-10'
@@ -119,5 +121,42 @@ describe('Статьи бюджета до зарплаты (вариант А)'
       expect(e.left).toBe(-10000)
       expect(e.reservedBy).toEqual({})
     })
+  })
+})
+
+describe('Копим на редкий платёж', () => {
+  const withInsurance = () => {
+    const d = emptyData()
+    d.recurring = [{ id: 'ins', name: 'Страховка', type: 'expense', amount: 60000, categoryId: 'car', accountId: 'bank', owner: 'a', scope: 'family', frequency: 'semiannual', startDate: '2026-03-15', active: true, confidence: 'high' }]
+    return d
+  }
+  const put = (d: ReturnType<typeof emptyData>, date: string, amount: number) => {
+    d.goals = [{ id: 'g', name: 'Страховка', target: 60000, current: amount, reserve: true, recurringId: 'ins', contributions: [{ date, amount }] }]
+  }
+
+  it('взнос делится на месяцы до платежа и отложенное вычитается из общего бюджета', () => {
+    const d = withInsurance()
+    const horizon = '2026-01-26'
+    expect(rarePayments(d, D, horizon)[0].monthly).toBe(30000)
+    expect(rarePayments(d, D, horizon)[0].date).toBe('2026-03-15')
+    const before = freeBudget(d, D).breakdown.available
+    put(d, '2026-01-05', 30000)
+    expect(freeBudget(d, D).breakdown.available).toBe(before - 30000)
+  })
+
+  it('в периоде платежа не вычитается дважды', () => {
+    const d = withInsurance()
+    put(d, '2026-01-05', 60000)
+    expect(reservedAmount(d, '2026-03-20')).toBe(0)
+    expect(reservedAmount(d, '2026-03-01')).toBe(60000)
+  })
+
+  it('после оплаты копим заново', () => {
+    const d = withInsurance()
+    put(d, '2026-01-05', 60000)
+    d.transactions.push(tx({ type: 'expense', amount: 60000, date: '2026-03-15', accountId: 'bank', categoryId: 'car', recurringId: 'ins', occurrence: '2026-03-15' }))
+    expect(reservedAmount(d, '2026-04-20')).toBe(0)
+    expect(rarePayments(d, '2026-04-01', '2026-04-20')[0].date).toBe('2026-09-15')
+    expect(rarePayments(d, '2026-04-01', '2026-04-20')[0].saved).toBe(0)
   })
 })

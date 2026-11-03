@@ -73,7 +73,7 @@ export function Goals() {
 
       <div className="section-title">Цели</div>
       {data.goals.length === 0 && <div className="card empty">Целей пока нет.</div>}
-      {data.goals.map((g) => {
+      {data.goals.filter((g) => !g.recurringId).map((g) => {
         const p = goalProgress(g, today)
         return (
           <div className="card" key={g.id}>
