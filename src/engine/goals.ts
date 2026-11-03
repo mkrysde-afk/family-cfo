@@ -35,8 +35,8 @@ export function goalsMonthlyRequired(data: AppData, todayISO: ISODate): Cents {
   return data.goals.reduce((s, g) => s + (goalProgress(g, todayISO).monthlyRequired ?? 0), 0)
 }
 
-/** Платежи реже раза в месяц от этой суммы планируем заранее: мелочь вроде платы за карту не показываем */
-const RARE_PAYMENT_MIN = 3000
+/** Платежи реже раза в месяц от этой суммы планируем заранее: откладываем только на действительно крупные */
+const RARE_PAYMENT_MIN = 30000
 
 /** Ещё не отмеченные даты регулярного платежа до указанной даты */
 function openOccurrences(data: AppData, r: Recurring, to: ISODate): ISODate[] {
