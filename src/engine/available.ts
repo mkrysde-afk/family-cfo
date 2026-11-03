@@ -97,7 +97,7 @@ export interface PayCycle {
 }
 
 /** Регулярные зарплаты основного получателя (самая крупная регулярная зарплата и её «продолжения») */
-function mainSalaries(data: AppData) {
+export function mainSalaries(data: AppData) {
   const incomes = data.recurring.filter((r) => r.type === 'income' && r.active)
   if (!incomes.length) return []
   const top = [...incomes].sort((a, b) => monthlyEquivalent(b) - monthlyEquivalent(a))[0]

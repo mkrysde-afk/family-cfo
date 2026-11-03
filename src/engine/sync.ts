@@ -120,6 +120,7 @@ export function mergeData(local: AppData, remote: AppData, nowISO: string): { da
       goals: mergeGoals(local.goals, remote.goals, goalsMerged),
       debts: mergeList(local.debts, remote.debts, tomb, stats, false),
       rules: mergeList(local.rules, remote.rules, tomb, stats, false),
+      budgetTopUps: mergeList(local.budgetTopUps ?? [], remote.budgetTopUps ?? [], tomb, stats, false),
       settings,
       deleted,
       snapshots: local.snapshots,

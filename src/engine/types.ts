@@ -230,6 +230,17 @@ export interface BudgetItem {
   amount: Cents | null
 }
 
+/** Дозакладка в статью на текущий зарплатный период: кто-то добавил в статью свои деньги */
+export interface BudgetTopUp {
+  id: string
+  categoryId: string
+  /** кто добавил */
+  owner: string
+  amount: Cents
+  date: ISODate
+  updatedAt?: string
+}
+
 export interface SkippedOccurrence {
   recurringId: string
   occurrence: ISODate
@@ -246,6 +257,8 @@ export interface AppData {
   goals: Goal[]
   debts: Debt[]
   rules: MerchantRule[]
+  /** Дозакладки в статьи (отдельным списком: с двух телефонов складываются, а не перезаписывают друг друга) */
+  budgetTopUps?: BudgetTopUp[]
   settings: Settings
   /** Удалённые записи — чтобы удаление дошло до второго телефона при синхронизации */
   deleted?: { id: string; at: string }[]

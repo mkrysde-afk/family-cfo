@@ -50,6 +50,8 @@ interface Store {
   confirmAllPast: () => void
   saveRecurring: (r: Recurring) => void
   deleteRecurring: (id: string) => void
+  addBudgetTopUp: (categoryId: string, owner: string, amount: Cents) => void
+  deleteBudgetTopUp: (id: string) => void
   saveGoal: (g: Goal) => void
   deleteGoal: (id: string) => void
   contributeGoal: (id: string, amount: Cents) => void
@@ -296,6 +298,9 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         update((d) => ({ ...d, transactions: d.transactions.map((x) => (x.id === id ? stamp({ ...x, status: 'posted' as const, date: x.date < today ? x.date : today, ...(amount ? { amount } : {}) }) : x)) })),
       saveRecurring: (r) => update((d) => ({ ...d, recurring: upsert(d.recurring, r) })),
       deleteRecurring: (id) => update((d) => ({ ...d, recurring: d.recurring.filter((x) => x.id !== id), deleted: tombstone(d, id) })),
+      addBudgetTopUp: (categoryId, owner, amount) =>
+        update((d) => ({ ...d, budgetTopUps: [...(d.budgetTopUps ?? []), stamp({ id: newId('top'), categoryId, owner, amount, date: today })] })),
+      deleteBudgetTopUp: (id) => update((d) => ({ ...d, budgetTopUps: (d.budgetTopUps ?? []).filter((x) => x.id !== id), deleted: tombstone(d, id) })),
       saveGoal: (g) => update((d) => ({ ...d, goals: upsert(d.goals, g) })),
       deleteGoal: (id) => update((d) => ({ ...d, goals: d.goals.filter((x) => x.id !== id), deleted: tombstone(d, id) })),
       contributeGoal: (id, amount) =>

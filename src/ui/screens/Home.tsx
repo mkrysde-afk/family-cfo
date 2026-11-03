@@ -178,13 +178,34 @@ export function Home({ go }: { go: (r: Route) => void }) {
             <span style={{ fontWeight: 600 }}>{e.category.name}</span>
             <b className={`num ${e.left < 0 ? 'bad' : ''}`}>{e.left < 0 ? `перерасход ${eur(-e.left)}` : eur(e.left)}</b>
           </div>
-          <div className="bar" style={{ margin: '6px 0 4px' }}>
-            <span style={{ width: `${Math.min((e.spent / Math.max(e.amount, 1)) * 100, 100)}%`, background: e.left < 0 ? 'var(--bad)' : e.category.color }} />
+          <div className="bar" style={{ margin: '6px 0 4px', display: 'flex' }}>
+            {e.left < 0
+              ? <span style={{ width: '100%', background: 'var(--bad)' }} />
+              : Object.entries(e.spentBy).map(([id, v]) => (
+                <span key={id} style={{ width: `${(v / Math.max(e.amount, 1)) * 100}%`, background: mem(id)?.color ?? e.category.color, borderRadius: 0 }} />
+              ))}
           </div>
           <div className="row tiny faint">
             <span>потрачено {eur(e.spent)} из {eur(e.amount)}</span>
-            <span>{e.manual ? `CFO: ${eur(e.suggested)}` : 'по рекомендации CFO'}</span>
+            <span className={e.amount > e.base && e.amount > e.suggested ? 'bad' : ''}>{e.amount > e.base && e.amount > e.suggested ? `больше CFO: ${eur(e.suggested)}` : e.manual ? `CFO: ${eur(e.suggested)}` : 'по рекомендации CFO'}</span>
           </div>
+          {(e.spent > 0 || e.amount > e.base) && (
+            <div className="row tiny faint" style={{ marginTop: 2 }}>
+              <span>
+                {Object.entries(e.spentBy).map(([id, v], i) => (
+                  <span key={id}>{i > 0 && ' · '}<span style={{ color: mem(id)?.color }}>{mem(id)?.name}</span> {eur(v)}</span>
+                ))}
+              </span>
+              {e.amount > e.base && (
+                <span>
+                  {eur(e.base)}
+                  {Object.entries(e.addedBy).map(([id, v]) => (
+                    <span key={id}> + <span style={{ color: mem(id)?.color }}>{mem(id)?.name}</span> {eur(v)}</span>
+                  ))}
+                </span>
+              )}
+            </div>
+          )}
         </button>
       ))}
       {!limited && <button className="linklike small" style={{ display: 'block', margin: '0 auto 14px' }} onClick={() => setItemEdit('new')}>+ статья</button>}
@@ -197,19 +218,24 @@ export function Home({ go }: { go: (r: Route) => void }) {
 
       {/* Двое */}
       <div style={{ display: 'grid', gridTemplateColumns: `repeat(${Math.max(people.people.length, 1)}, minmax(0, 1fr))`, gap: 10, marginBottom: 12 }}>
-        {people.people.map((p) => (
+        {people.people.map((p) => {
+          const inItems = fb.reservedBy[p.member.id] ?? 0
+          const personFree = p.remaining - inItems
+          return (
           <div key={p.member.id} className="card" style={{ margin: 0, boxShadow: `inset 3px 0 0 ${p.member.color}` }}>
             <div style={{ fontWeight: 600, color: p.member.color }}>{p.member.name}</div>
             <div className="tiny muted" style={{ marginTop: 8 }}>Доход с {formatDate(cycle.start)}</div>
             <div className="num">{eur(p.incomeMonth)}</div>
-            <div className="tiny muted" style={{ marginTop: 6 }}>Остаток</div>
-            <div className={`num ${p.remaining < 0 ? 'bad' : ''}`} style={{ fontWeight: 600, fontSize: 18 }}>{eur(p.remaining)}</div>
+            <div className="tiny muted" style={{ marginTop: 6 }}>Свободно</div>
+            <div className={`num ${personFree < 0 ? 'bad' : ''}`} style={{ fontWeight: 600, fontSize: 18 }}>{eur(personFree)}</div>
+            <div className="tiny muted num" style={{ marginTop: 2 }}>остаток {eur(p.remaining)}{inItems > 0 ? ` · в статьях ${eur(inItems)}` : ''}</div>
             <div className="tiny muted num" style={{ marginTop: 2 }}>карта {eur(p.onCards)} · наличные {eur(p.inCash)}</div>
             {p.uncertain && (
               <button className="linklike tiny" style={{ marginTop: 4, textAlign: 'left' }} onClick={() => go('settings')}>{p.accounts.some((a) => a.kind === 'cash' && a.balanceConfidence === 'low') ? 'укажите наличные' : 'остаток карты не указан'}</button>
             )}
           </div>
-        ))}
+          )
+        })}
       </div>
       {(people.shared.balance !== 0 || people.reserved > 0) && (
         <div className="small muted row" style={{ margin: '-4px 6px 12px', justifyContent: 'flex-start', gap: 14 }}>
