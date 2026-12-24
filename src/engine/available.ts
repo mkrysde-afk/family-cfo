@@ -1,8 +1,7 @@
 import { reservedForPayment } from './goals'
 import { spendableMoney, totalMoney, savingsMoney } from './balances'
 import { addDays, addMonths, dateInMonth, monthKey } from './dates'
-import { monthlyEquivalent } from './recurring'
-import { occurrences } from './recurring'
+import { incomeReceived, monthlyEquivalent, occurrences, occurrencesBetween } from './recurring'
 import type { AppData, Cents, ISODate } from './types'
 
 export interface Obligation {
@@ -122,13 +121,17 @@ export function payCycle(data: AppData, todayISO: ISODate): PayCycle {
   let next = paydayIn(m, day)
   if (next <= todayISO) next = paydayIn(addMonths(m, 1), day)
   const prev = paydayIn(addMonths(monthKey(next), -1), day)
-  const ids = new Set(salaries.map((r) => r.id))
   const received = (around: ISODate) =>
-    data.transactions.some((t) => t.type === 'income' && t.status === 'posted' && t.recurringId && ids.has(t.recurringId) && t.occurrence && Math.abs(Date.parse(t.occurrence) - Date.parse(around)) <= 7 * 864e5)
+    salaries
+      .flatMap((r) => occurrencesBetween(r, addDays(around, -7), addDays(around, 7)).map((d) => incomeReceived(data, r, d)))
+      .find((t) => t && t.date <= todayISO)
   // зарплата следующего периода уже пришла и отмечена раньше срока → период сдвигается
-  const paidEarly = salaries.length > 0 && received(next) && next > todayISO
+  const paidEarly = !!received(next)
   const nextPayday = paidEarly ? paydayIn(addMonths(monthKey(next), 1), day) : next
-  const start = paidEarly ? next : prev
+  const payday = paidEarly ? next : prev
+  // деньги пришли раньше дня зарплаты — период начинается с дня, когда они пришли
+  const paidOn = received(payday)?.date
+  const start = paidOn && paidOn < payday ? paidOn : payday
   const salaryLate = salaries.length > 0 && !paidEarly && prev <= todayISO && prev >= data.settings.trackingStart && !received(prev)
   return { payday: day, start, nextPayday, horizon: addDays(nextPayday, -1), paidEarly, salaryLate }
 }

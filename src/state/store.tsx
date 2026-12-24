@@ -5,6 +5,7 @@ import {
   effectOn,
   learnRule,
   splitCashPerPerson,
+  confirmTransaction,
   dueOccurrences,
   mergeData,
   type MergeStats,
@@ -297,7 +298,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
           return { ...d, transactions: [...txs, ...added] }
         }),
       confirmPending: (id, amount) =>
-        update((d) => ({ ...d, transactions: d.transactions.map((x) => (x.id === id ? stamp({ ...x, status: 'posted' as const, date: x.date < today ? x.date : today, ...(amount ? { amount } : {}) }) : x)) })),
+        update((d) => ({ ...d, transactions: d.transactions.map((x) => (x.id === id ? stamp(confirmTransaction(x, today, amount)) : x)) })),
       saveRecurring: (r) => update((d) => ({ ...d, recurring: upsert(d.recurring, r) })),
       deleteRecurring: (id) => update((d) => ({ ...d, recurring: d.recurring.filter((x) => x.id !== id), deleted: tombstone(d, id) })),
       addBudgetTopUp: (categoryId, owner, amount) =>

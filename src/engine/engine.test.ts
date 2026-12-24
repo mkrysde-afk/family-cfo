@@ -5,7 +5,7 @@ import { learnRule, suggestCategory } from './categorize'
 import { familyContribution } from './contribution'
 import { forecastEndOfMonth } from './forecast'
 import { debtStatus, goalProgress } from './goals'
-import { dueOccurrences, occurrencesBetween, occurrenceToTransaction } from './recurring'
+import { confirmTransaction, dueOccurrences, occurrencesBetween, occurrenceToTransaction } from './recurring'
 import { monthTotals, usualLevels } from './stats'
 import { emptyData, tx } from './testData'
 import type { AppData, Recurring } from './types'
@@ -139,6 +139,29 @@ describe('Бюджет до зарплаты (зарплатный период)
     expect(a.horizon).toBe('2026-11-26')
     // остаток с зарплатой − аренда 30.10 − телефон 9.11
     expect(a.available).toBe(150000 - 5000 + 250000 - 80000 - 5000)
+  })
+
+  it('зарплату ввели вручную раньше срока — новый период с дня прихода, второй раз не спрашивает', () => {
+    const d = setup()
+    d.transactions.push(tx({ type: 'income', amount: 250000, date: '2026-10-24', accountId: 'bank', categoryId: 'salary' }))
+    const early = availableToSpend(d, '2026-10-24').cycle
+    expect(early).toMatchObject({ paidEarly: true, start: '2026-10-24', nextPayday: '2026-11-27' })
+    const later = availableToSpend(d, '2026-10-28').cycle
+    expect(later).toMatchObject({ salaryLate: false, start: '2026-10-24', nextPayday: '2026-11-27' })
+    expect(dueOccurrences(d, '2026-10-28').some((o) => o.recurring.id === 'salary')).toBe(false)
+  })
+
+  it('небольшой доход или доход другого человека не считается зарплатой', () => {
+    const d = setup()
+    d.transactions.push(tx({ type: 'income', amount: 30000, date: '2026-10-24', accountId: 'bank', categoryId: 'salary' }))
+    d.transactions.push(tx({ type: 'income', amount: 250000, date: '2026-10-24', accountId: 'bank', categoryId: 'salary', owner: 'b' }))
+    expect(availableToSpend(d, '2026-10-24').cycle.paidEarly).toBe(false)
+  })
+
+  it('запланированное записывается днём, когда потрачено; ожидающее банк сохраняет дату покупки', () => {
+    const p = tx({ type: 'expense', status: 'planned', amount: 2000, date: '2026-11-20' })
+    expect(confirmTransaction(p, '2026-12-05', 2500)).toMatchObject({ status: 'posted', date: '2026-12-05', amount: 2500 })
+    expect(confirmTransaction({ ...p, status: 'pending' }, '2026-12-05').date).toBe('2026-11-20')
   })
 
   it('зарплата задержалась — аренда уже вычитается и есть предупреждение', () => {

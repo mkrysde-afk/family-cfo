@@ -47,6 +47,33 @@ export function occurrencesBetween(r: Recurring, from: ISODate, to: ISODate): IS
   return out
 }
 
+/** Насколько раньше или позже срока может прийти поступление, введённое вручную */
+const MANUAL_INCOME_DAYS = 10
+
+/**
+ * Операция, которая закрывает ожидаемое поступление r на дату occurrence.
+ * Кроме отмеченных галочкой, узнаёт и введённые вручную («Доход → Зарплата»): тот же человек и категория,
+ * сумма не меньше 80 % ожидаемой, дата рядом со сроком. Иначе ранняя зарплата не открывала бы новый период,
+ * а в день зарплаты приложение спросило бы о ней второй раз.
+ */
+export function incomeReceived(data: AppData, r: Recurring, occurrence: ISODate): Transaction | undefined {
+  const linked = data.transactions.find((t) => t.recurringId === r.id && t.occurrence === occurrence)
+  if (linked) return linked.status === 'posted' ? linked : undefined
+  const gap = (t: Transaction) => Math.abs(Date.parse(t.date) - Date.parse(occurrence)) / 864e5
+  return data.transactions
+    .filter((t) => t.type === 'income' && t.status === 'posted' && !t.recurringId && t.owner === r.owner && t.categoryId === r.categoryId && t.amount >= r.amount * 0.8 && gap(t) <= MANUAL_INCOME_DAYS)
+    .sort((a, b) => gap(a) - gap(b))[0]
+}
+
+/**
+ * Отметка «потрачено / прошло». Запланированное записывается днём, когда его отметили, а не когда планировали.
+ * У ожидающего списания в банке (pending) покупка уже была — её дата сохраняется.
+ */
+export function confirmTransaction(t: Transaction, todayISO: ISODate, amount?: Cents): Transaction {
+  const date = t.status === 'pending' && t.date < todayISO ? t.date : todayISO
+  return { ...t, status: 'posted', date, ...(amount ? { amount } : {}) }
+}
+
 export type OccurrenceState = 'done' | 'skipped' | 'due' | 'upcoming'
 
 export interface Occurrence {
@@ -68,7 +95,7 @@ export function occurrences(data: AppData, from: ISODate, to: ISODate, todayISO:
     if (!r.active) continue
     for (const date of occurrencesBetween(r, from, to)) {
       const key = `${r.id}|${date}`
-      const tx = byKey.get(key)
+      const tx = byKey.get(key) ?? (r.type === 'income' ? incomeReceived(data, r, date) : undefined)
       let state: OccurrenceState
       if (tx) state = 'done'
       else if (skipped.has(key)) state = 'skipped'
